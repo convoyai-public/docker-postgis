@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runnable per-architecture container smoke for the 18-3.6 PostGIS image.
+# Runnable per-architecture container smoke for a Convoy PostGIS + pgmq image.
 #
-# Usage: smoke-run.sh <arm64|amd64> [context-dir] [dockerfile]
+# Usage: smoke-run.sh <arm64|amd64> [context-dir] [dockerfile] [version]
 #
 # Builds the image for the target arch as a loadable single-arch image, starts a
 # detached Postgres container, waits for it to accept connections, then asserts:
@@ -16,16 +16,20 @@
 # buildable.
 #
 # The optional [dockerfile] argument selects a Convoy-authored Dockerfile (e.g.
-# dockerfiles/18-3.6.dockerfile, the WU3 pgmq-bearing product image) and is
-# passed to buildx as -f. When omitted, the upstream image in [context-dir] is
-# built unchanged (the WU1 baseline behavior).
+# dockerfiles/18-3.7.dockerfile or dockerfiles/19-3.7.dockerfile) and is passed
+# to buildx as -f. When omitted, the upstream image in [context-dir] is built
+# unchanged (the WU1 baseline behavior).
+#
+# The optional [version] argument names the version tag component (e.g. 18-3.7
+# or 19-3.7). When omitted, it is derived from the dockerfile basename (if set)
+# or the context-dir basename (defaulting to 18-3.7).
 #
 # Thin Convoy helper (CONVOY-FORK.md). No publish/registry logic (that is WU4).
 # Buildx is a TOOLSPEC host prerequisite; this script adds no new toolchain.
 
 set -euo pipefail
 
-arch=${1:?usage: smoke-run.sh <arm64|amd64> [context-dir] [dockerfile]}
+arch=${1:?usage: smoke-run.sh <arm64|amd64> [context-dir] [dockerfile] [version]}
 case "$arch" in
 arm64 | amd64) ;;
 *)
@@ -35,11 +39,21 @@ arm64 | amd64) ;;
 esac
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-context=${2:-$root/18-3.6}
+context=${2:-$root/18-3.7}
 dockerfile=${3:-}
-version=18-3.6
+version=${4:-}
+
+if [[ -z "$version" ]]; then
+	if [[ -n "$dockerfile" ]]; then
+		version=$(basename "$dockerfile" .dockerfile)
+	else
+		version=$(basename "$context")
+	fi
+fi
+version=${version:-18-3.7}
+
 tag="convoy-postgres:${version}-smoke-${arch}"
-container="convoy-postgres-smoke-${arch}-$$"
+container="convoy-postgres-smoke-${version}-${arch}-$$"
 
 # Relative context for the START marker. When the Convoy product Dockerfile is
 # selected the context is the repo root, which collapses to ".".
@@ -47,7 +61,7 @@ rel=${context#"$root"}
 rel=${rel#/}
 rel=${rel:-.}
 
-echo "[smoke-${arch}] START platform=linux/${arch} image=${tag} context=${rel}"
+echo "[smoke-${arch}] START version=${version} platform=linux/${arch} image=${tag} context=${rel}"
 
 # Build a loadable single-arch image. --load requires exactly one --platform.
 # When a Convoy Dockerfile is supplied, pass it via -f (context stays the arg).
@@ -117,6 +131,9 @@ psql() {
 	return "$rc"
 }
 
+pg_server_ver=$(psql "SELECT version();")
+echo "[smoke-${arch}] postgres: ${pg_server_ver%% (*}"
+
 # Assertion 1: postgis is installed. The entrypoint's init script
 # (10_postgis.sh) already runs "CREATE EXTENSION IF NOT EXISTS postgis" during
 # init, so the smoke only VERIFIES the row exists (read-only). Performing DDL
@@ -133,10 +150,16 @@ if [[ "$postgis_count" != "1" ]]; then
 fi
 echo "[smoke-${arch}] postgis installed: ok"
 
-# Assertion 2: postgis_full_version() reports a non-empty POSTGIS= string.
+# Assertion 2: postgis_full_version() reports a non-empty POSTGIS= string with
+# no library/script version mismatch (e.g. unpinned -scripts drifting ahead of
+# the pinned postgis library package).
 pgver=$(psql "SELECT postgis_full_version();")
 if [[ -z "$pgver" || ! "$pgver" =~ POSTGIS= ]]; then
 	echo "[smoke-${arch}] FAIL: postgis_full_version() unexpected: '${pgver:-<empty>}'" >&2
+	exit 1
+fi
+if [[ "$pgver" == *"need upgrade"* || "$pgver" == *"are newer than"* ]]; then
+	echo "[smoke-${arch}] FAIL: postgis library/scripts version mismatch: ${pgver%%$'\n'*}" >&2
 	exit 1
 fi
 # Report the first line (the POSTGIS="x.y.z ..." headline); the full string is long.
@@ -161,16 +184,13 @@ echo "[smoke-${arch}] spatial op ST_Distance((0,0),(3,4)) = ${dist}"
 # read-only postgis checks -> pgmq create + round-trip.
 #
 # The pgmq control file pins schema=pgmq (not on the default search_path), so
-# every call is schema-qualified. Signatures verified against pgmq.sql at the
-# v1.10.0 tag: pgmq.create(text) returns void;
-# pgmq.send(text, jsonb) returns SETOF bigint;
-# pgmq.read(text, vt int, qty int [, conditional jsonb]) returns
-# SETOF pgmq.message_record (whose `message jsonb` column carries the payload).
+# every call is schema-qualified.
 if ! psql "CREATE EXTENSION pgmq;" >/dev/null 2>&1; then
 	echo "[smoke-${arch}] FAIL: CREATE EXTENSION pgmq failed" >&2
 	exit 1
 fi
-echo "[smoke-${arch}] pgmq extension created: ok"
+pgmq_ver=$(psql "SELECT extversion FROM pg_extension WHERE extname = 'pgmq';")
+echo "[smoke-${arch}] pgmq extension created: version=${pgmq_ver:-unknown}"
 
 if ! psql "SELECT pgmq.create('smoke_queue');" >/dev/null 2>&1; then
 	echo "[smoke-${arch}] FAIL: pgmq.create('smoke_queue') failed" >&2
@@ -191,4 +211,4 @@ if [[ "$payload" != "pong" ]]; then
 fi
 echo "[smoke-${arch}] pgmq round-trip: send msg_id=${sent_id}, read payload='pong'"
 
-echo "[smoke-${arch}] PASS"
+echo "[smoke-${arch}] PASS (version=${version})"

@@ -70,12 +70,14 @@ RUN set -ex \
       libtool \
       libxml2-dev \
       make \
+      nlohmann-json3-dev \
       pkg-config \
       protobuf-c-compiler \
       xsltproc \
       # GDAL optional driver dependencies
       libblosc-dev \
       libcfitsio-dev \
+      libeigen3-dev \
       libfreexl-dev \
       libfyba-dev \
       libhdf5-dev \
@@ -91,30 +93,11 @@ ARG DOCKER_CMAKE_BUILD_TYPE
 ENV DOCKER_CMAKE_BUILD_TYPE=${DOCKER_CMAKE_BUILD_TYPE}
 ENV DOCKER_ENABLE_IPO=${DOCKER_ENABLE_IPO}
 
-# nlohmann/json - header-only library for SFCGAL (with CMake support)
-RUN set -ex \
-    && mkdir -p /usr/src \
-    && cd /usr/src \
-    # Fetch the latest nlohmann/json release because SFCGAL needs its CMake package.
-    && NLOHMANN_JSON_VERSION=$(curl -s https://api.github.com/repos/nlohmann/json/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/') \
-    && echo "Installing nlohmann/json version: ${NLOHMANN_JSON_VERSION}" \
-    # Use the full source archive; the single-header package has no CMake config.
-    && curl -L "https://github.com/nlohmann/json/archive/refs/tags/v${NLOHMANN_JSON_VERSION}.tar.gz" -o nlohmann-json.tar.gz \
-    && tar -xzf nlohmann-json.tar.gz \
-    && cd "json-${NLOHMANN_JSON_VERSION}" \
-    && mkdir build \
-    && cd build \
-    && cmake .. -DCMAKE_BUILD_TYPE=${DOCKER_CMAKE_BUILD_TYPE} -DJSON_BuildTests=OFF \
-    && make install \
-    && cd /usr/src \
-    && rm -rf "json-${NLOHMANN_JSON_VERSION}" nlohmann-json.tar.gz \
-    && echo "nlohmann/json ${NLOHMANN_JSON_VERSION} installed with CMake support" > /_pgis_nlohmann_json_version.txt
-
 # CGAL and SFCGAL.
 ARG CGAL_GIT_BRANCH
 ENV CGAL_GIT_BRANCH=${CGAL_GIT_BRANCH}
-ENV CGAL_GIT_HASH=3e5b9fcc0e8bda3ebc8f1cca615faf46a84b49c5
-ENV SFCGAL_GIT_HASH=eb9a03daaa5eb018f97da82105121487b2c22564
+ENV CGAL_GIT_HASH=7e75d4d3102fa16d7e298e21ae00138080116891
+ENV SFCGAL_GIT_HASH=e614d5fb628b348a6e8cf14efed6124c1ce94975
 RUN set -ex \
     && mkdir -p /usr/src \
     && cd /usr/src \
@@ -148,7 +131,7 @@ RUN set -ex \
     && rm -fr /usr/src/cgal
 
 # PROJ.
-ENV PROJ_GIT_HASH=4c7ea9dd514069314417c3db2dde89ba5b8127a8
+ENV PROJ_GIT_HASH=4065e3538281763ec1c0f3aa3390fddf1625b116
 RUN set -ex \
     && cd /usr/src \
     && git clone https://github.com/OSGeo/PROJ.git \
@@ -181,7 +164,7 @@ RUN set -ex \
     && rm -fr /usr/src/PROJ
 
 # GEOS.
-ENV GEOS_GIT_HASH=4226b5a034d249e64385d3dac7e69774ff30d6f3
+ENV GEOS_GIT_HASH=d5ee0c43eeeb6a577900e840b5a92ce07be4ebde
 RUN set -ex \
     && cd /usr/src \
     && git clone https://github.com/libgeos/geos.git \
@@ -197,7 +180,7 @@ RUN set -ex \
     && rm -fr /usr/src/geos
 
 # GDAL.
-ENV GDAL_GIT_HASH=882a6a38a119b77f56dcdab308720498cf69d72d
+ENV GDAL_GIT_HASH=25b8361d578c4e362d07206df84b783ca076ab60
 RUN set -ex \
     && cd /usr/src \
     && git clone https://github.com/OSGeo/gdal.git \
@@ -344,11 +327,11 @@ COPY --from=builder /usr/local /usr/local
 
 ARG CGAL_GIT_BRANCH
 ENV CGAL_GIT_BRANCH=${CGAL_GIT_BRANCH}
-ENV CGAL_GIT_HASH=3e5b9fcc0e8bda3ebc8f1cca615faf46a84b49c5
-ENV SFCGAL_GIT_HASH=eb9a03daaa5eb018f97da82105121487b2c22564
-ENV PROJ_GIT_HASH=4c7ea9dd514069314417c3db2dde89ba5b8127a8
-ENV GEOS_GIT_HASH=4226b5a034d249e64385d3dac7e69774ff30d6f3
-ENV GDAL_GIT_HASH=882a6a38a119b77f56dcdab308720498cf69d72d
+ENV CGAL_GIT_HASH=7e75d4d3102fa16d7e298e21ae00138080116891
+ENV SFCGAL_GIT_HASH=e614d5fb628b348a6e8cf14efed6124c1ce94975
+ENV PROJ_GIT_HASH=4065e3538281763ec1c0f3aa3390fddf1625b116
+ENV GEOS_GIT_HASH=d5ee0c43eeeb6a577900e840b5a92ce07be4ebde
+ENV GDAL_GIT_HASH=25b8361d578c4e362d07206df84b783ca076ab60
 
 # Minimal command-line smoke test (fail fast).
 RUN set -ex \
@@ -367,9 +350,10 @@ RUN set -ex \
             || echo "ogr2ogr missing PostgreSQL driver" && exit 1
 
 # Install PostGIS and companion development extensions.
-ENV POSTGIS_GIT_HASH=b8c7b014233d32d61b75dee622fc76c215949427
-ENV H3_PG_GIT_HASH=9d70e9c37e3772b35f4f9c6ec7a307027bc2c130
-ENV ADDRESS_STANDARDIZER_GIT_HASH=84ed4c45b1208fb2f5ea80512cc421ea40549869
+ENV POSTGIS_GIT_HASH=f0c36041c09aa76a782ef88eaec4c588564eb0af
+ENV H3_PG_GIT_HASH=f8868e05985a4f815cf70b4d136dff14c6b66e27
+ENV ADDRESS_STANDARDIZER_GIT_HASH=28462ec884fd5bcec373e3852d9717fe2eb63ff3
+ENV POSTGIS_TIGER_GEOCODER_GIT_HASH=3f78cd7c15a318b21902cc92fde98102c57259d3
 
 RUN set -ex \
     && apt-get update \
@@ -440,6 +424,16 @@ RUN set -ex \
     && git log -1 > /_pgis_address_standardizer_last_commit.txt \
     && make PG_CONFIG=/usr/lib/postgresql/$PG_MAJOR/bin/pg_config PG_CFLAGS=-Werror with_llvm=no \
     && make PG_CONFIG=/usr/lib/postgresql/$PG_MAJOR/bin/pg_config PG_CFLAGS=-Werror with_llvm=no install \
+    # postgis_tiger_geocoder from the latest main branch revision.
+    # Pure PL/pgSQL extension; built after address_standardizer so the
+    # PAGC normalizer regressions (test-pagc_normalize_address) can run.
+    && cd /usr/src/ \
+    && git clone https://github.com/postgis/postgis_tiger_geocoder.git \
+    && cd postgis_tiger_geocoder \
+    && git checkout ${POSTGIS_TIGER_GEOCODER_GIT_HASH} \
+    && git log -1 > /_pgis_postgis_tiger_geocoder_last_commit.txt \
+    && make PG_CONFIG=/usr/lib/postgresql/$PG_MAJOR/bin/pg_config \
+    && make PG_CONFIG=/usr/lib/postgresql/$PG_MAJOR/bin/pg_config install \
 # Refresh selected PROJ grids needed by the PostGIS regression suite.
 # Workaround for https://trac.osgeo.org/postgis/ticket/5316
     && projsync --system-directory --file ch_swisstopo_CHENyx06_ETRS \
@@ -457,6 +451,13 @@ RUN set -ex \
         if [ -f test/regression.diffs ]; then cat test/regression.diffs; fi; \
         exit 1; \
     fi \
+    # postgis_tiger_geocoder regressions, including the address_standardizer (PAGC) suite.
+    && cd /usr/src/postgis_tiger_geocoder \
+    && if ! PGUSER=postgres make PG_CONFIG=/usr/lib/postgresql/$PG_MAJOR/bin/pg_config \
+            installcheck ADDRESS_STANDARDIZER=address_standardizer; then \
+        if [ -f regression.diffs ]; then cat regression.diffs; fi; \
+        exit 1; \
+    fi \
     && cd /usr/src/postgis/regress \
     && make -j${NPROC:-$(nproc)} check RUNTESTFLAGS="--extension --verbose" PGUSER=postgres \
     \
@@ -464,10 +465,16 @@ RUN set -ex \
     && su postgres -c 'psql    -c "CREATE EXTENSION IF NOT EXISTS postgis_raster;"' \
     && su postgres -c 'psql    -c "CREATE EXTENSION IF NOT EXISTS postgis_sfcgal;"' \
     && su postgres -c 'psql    -c "CREATE EXTENSION IF NOT EXISTS fuzzystrmatch; --needed for postgis_tiger_geocoder "' \
-    # Some optional extensions may be absent from current PostGIS master builds.
-    # See: https://lists.osgeo.org/pipermail/postgis-devel/2026-February/030730.html
-    && su postgres -c "psql -v ON_ERROR_STOP=1 -c \"DO \\\$\\\$ DECLARE extension_name text; BEGIN FOREACH extension_name IN ARRAY ARRAY['address_standardizer', 'address_standardizer_data_us', 'postgis_tiger_geocoder'] LOOP IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = extension_name) THEN EXECUTE format('CREATE EXTENSION IF NOT EXISTS %I', extension_name); ELSE RAISE NOTICE 'Extension % is not available, skipping', extension_name; END IF; END LOOP; END \\\$\\\$;\"" \
     && su postgres -c 'psql    -c "CREATE EXTENSION IF NOT EXISTS postgis_topology;"' \
+    # address_standardizer and postgis_tiger_geocoder are built from their
+    # standalone repositories in this image, so they are mandatory here.
+    # See: https://lists.osgeo.org/pipermail/postgis-devel/2026-February/030730.html
+    && su postgres -c 'psql    -c "CREATE EXTENSION IF NOT EXISTS address_standardizer;"' \
+    && su postgres -c 'psql    -c "CREATE EXTENSION IF NOT EXISTS address_standardizer_data_us;"' \
+    && su postgres -c 'psql    -c "CREATE EXTENSION IF NOT EXISTS postgis_tiger_geocoder;"' \
+    # postgis_tiger_geocoder smoke test (README "Verifying install").
+    && su postgres -c "psql -v ON_ERROR_STOP=1 -tA -c \"SELECT concat_ws('|', na.address, na.streetname, na.streettypeabbrev, na.zip) FROM tiger.normalize_address('1 Devonshire Place, Boston, MA 02109') AS na;\"" \
+        | grep -qx '1|Devonshire|Pl|02109' \
     && su postgres -c 'psql    -c "CREATE EXTENSION IF NOT EXISTS h3;"' \
     && su postgres -c 'psql    -c "CREATE EXTENSION IF NOT EXISTS h3_postgis;"' \
     && su postgres -c 'psql -t -c "SELECT version();"' >> /_pgis_full_version.txt \
@@ -483,6 +490,7 @@ RUN set -ex \
     && rm -rf /usr/src/postgis \
     && rm -rf /usr/src/h3-pg \
     && rm -rf /usr/src/address_standardizer \
+    && rm -rf /usr/src/postgis_tiger_geocoder \
     && apt-get purge -y --autoremove \
       autoconf \
       automake \

@@ -26,7 +26,7 @@ diverges from upstream.
 
 | Branch | Role |
 | --- | --- |
-| `convoy-vendor` | Pristine mirror of upstream `master`. Fast-forward only. **Never carries Convoy patches.** Currently at upstream `2bcd236`. |
+| `convoy-vendor` | Pristine mirror of upstream `master`. Fast-forward only. **Never carries Convoy patches.** Currently at upstream `75d915b`. |
 | `main` | The default branch. `convoy-vendor` merged forward, plus Convoy's layered additions (this fork's docs, `GNUmakefile`, `tools/`, `scripts/`, workflows). This is the PR base. |
 | `master` | Inherited upstream default; retained on the fork for history. Do **not** commit here. |
 | `upstream` (remote) | Tracks `https://github.com/postgis/docker-postgis.git`, used only for merge-forward. |
@@ -81,7 +81,7 @@ operator decision (TOOLSPEC). The procedure is:
 - **macOS:** use Homebrew GNU Make as `gmake` (`brew install make`). The BSD
   system `/usr/bin/make` is **unsupported** and is rejected by the version
   guard in `GNUmakefile` (TOOLSPEC).
-- **Linux:** use `make` (GNU Make 4.4+).
+- **Linux:** use `make` (GNU Make 4.3+).
 
 `GNUmakefile` is the entry point. GNU Make prefers `GNUmakefile` over
 `Makefile`, so it becomes the front door **without editing upstream's
@@ -96,14 +96,15 @@ layers Convoy targets on top:
 | `validate` | Run the static validators (actionlint, Zizmor, Hadolint, ShellCheck, shfmt, Gitleaks, markdownlint) over **Convoy-owned** inputs. |
 | `format` / `lint` | Format check / lint. |
 | `generated-check` | Reject drift in committed generated output (extensible; no-op pass-through in WU1). |
-| `smoke` | Build the **unmodified upstream image** for one representative version (`18-3.6`) natively, proving the baseline builds (build-only; WU1). |
-| `smoke-arm64` / `smoke-amd64` | **Runnable** per-arch smoke (WU2): buildx `--load` + run a container + `CREATE EXTENSION postgis` + `postgis_full_version()` + a spatial op. Proves the image is *runnable* on each arch, not merely buildable. `smoke-amd64` is emulated on Apple Silicon. |
-| `smoke-native` | Runnable smoke for the Docker daemon's native arch (fast; no emulation). Used by `presubmit`. |
-| `smoke-multiarch` | Runnable smoke on **both** arches (`smoke-arm64` + `smoke-amd64`). |
-| `build-multiarch` | Assemble a local **multi-arch manifest** (`linux/amd64,linux/arm64`) to an OCI-layout tarball under `build/` **without publishing**. Proves both arches build into one manifest. |
+| `smoke` | Build the **unmodified upstream image** for one representative version (`SMOKE_VERSION`, default `18-3.7`) natively, proving the baseline builds (build-only; WU1). |
+| `smoke-arm64` / `smoke-amd64` | **Runnable** per-arch smoke (WU2/WU3): buildx `--load` + run a container + PostGIS + `postgis_full_version()` (with version-drift check) + spatial op + `pgmq` round-trip. Override version via `SMOKE_VERSION=19-3.7`. |
+| `smoke-native` / `smoke-native-all` | Runnable smoke for the Docker daemon's native arch (`smoke-native` for `SMOKE_VERSION`; `smoke-native-all` for all active `PRODUCT_VERSIONS`: `18-3.7` and `19-3.7`). `smoke-native-all` is used by `presubmit`. |
+| `smoke-multiarch` | Runnable smoke on **both** arches (`smoke-arm64` + `smoke-amd64`) for `SMOKE_VERSION`. |
+| `build-multiarch` | Assemble a local **multi-arch manifest** (`linux/amd64,linux/arm64`) for `SMOKE_VERSION` to an OCI-layout tarball under `build/` **without publishing**. Proves both arches build into one manifest. |
 | `vendor-audit` | Report upstream commits on `upstream/master` not present on `convoy-vendor`. |
-| `presubmit` | Local equivalent of the fast PR tier: `validate` (shfmt + lints + `generated-check`) + `smoke-native` (runnable native-arch smoke). |
+| `presubmit` | Local equivalent of the fast PR tier: `validate` (shfmt + lints + `generated-check`) + `smoke-native-all` (runnable native-arch smoke on every active product version). |
 | `scan` / `sbom` / `sign` / `parity` | WU4 **publish gates**: Grype policy scan, Syft CycloneDX SBOM, keyless cosign sign + attest, and cross-registry manifest parity. Invoked by the tag-triggered `publish.yml` after the multi-arch push; each fails the publish job on its respective regression. |
+| `compat` / `compat-all` | WU6 add-on migration compatibility matrix (GlitchTip, Umami, Prefect) against `COMPAT_VERSION` (default `18-3.7`) or all active `PRODUCT_VERSIONS`. |
 
 Local **multi-arch assembly** (`build-multiarch`) and **runnable per-arch smoke**
 (`smoke-*`) are WU2. The **publish gates** (`scan` / `sbom` / `sign` / `parity`)
@@ -115,7 +116,7 @@ writes only a local OCI tarball and never publishes.
 The static gates guard **Convoy-owned inputs only**:
 
 - ShellCheck / shfmt lint `scripts/*.sh` (Convoy's thin Bash 5 helpers).
-- Hadolint lints Convoy-authored Dockerfiles (e.g. `dockerfiles/18-3.6.dockerfile`).
+- Hadolint lints Convoy-authored Dockerfiles (e.g. `dockerfiles/18-3.7.dockerfile`, `dockerfiles/19-3.7.dockerfile`).
 - actionlint / Zizmor lint `.github/workflows/*.yml` (Convoy-owned).
 - markdownlint lints Convoy-authored Markdown (this file; the README banner
   block).
@@ -394,48 +395,54 @@ pinned to by the WU6/WU7/WU8 consumers.
 
 ### Tag scheme
 
-The compound tag is `<PG-major>-<postgis>-<pgmq>`, mirroring the upstream
-`postgis/docker-postgis` version-directory scheme with the pgmq suffix
-recorded in the [WU3 section](#wu3-pgmq-bundling-into-the-image). The first cut:
+The compound tag is `<PG-major>-<postgis>-<pgmq>[<-suffix>]`, mirroring the
+upstream `postgis/docker-postgis` version-directory scheme with the pgmq suffix
+and an optional trailing revision or prerelease suffix (for immutable security
+rebuilds or dry-run tags):
 
 ```bash
-18-3.6-pgmq1.10
+18-3.7-pgmq1.13        # PG 18, PostGIS 3.7, pgmq 1.13
+18-3.7-pgmq1.13-r1     # immutable security / PG-minor rebuild of 18-3.7-pgmq1.13
+19-3.7-pgmq1.13        # PG 19, PostGIS 3.7, pgmq 1.13
+19-3.7-pgmq1.13-rc1    # dry-run / prerelease tag for PG 19
 ```
 
-(PG 18, PostGIS 3.6, pgmq 1.10.) The workflow trigger glob
-`on.push.tags: ['18-*-*']` (`publish.yml`) requires **two dashes** after `18-`,
-so it matches `18-3.6-pgmq1.10` but not a plain upstream-style `18-3.6` tag — a
-mistagged `18-3.6` will not fire the pipeline.
+The workflow trigger globs `on.push.tags: ['18-*-*', '19-*-*']` (`publish.yml`)
+require **two dashes** after the PG major, so they match compound tags but not
+plain upstream-style `18-3.7` or `19-3.7` tags. `scripts/resolve-tag.sh`
+validates the tag format and routes `<PG-major>-<postgis>` to
+`dockerfiles/<PG-major>-<postgis>.dockerfile`, failing fast if no matching
+product Dockerfile exists.
 
 **No floating `latest` is ever published.** `docker/metadata-action` emits the
 tag with **`type=raw,value=<tag>`** (not `type=ref,event=tag`) plus
 **`flavor: latest=false`**. `type=ref` does not behave correctly across a
 multi-registry push — GHCR's distinct naming in particular — so the tag value is
-given explicitly per image. A run-time assertion in `publish.yml` still fails the
-job if any `latest` tag is emitted. Consumers always pin an exact compound tag.
+given explicitly per image. Both `scripts/resolve-tag.sh` and a pre-build
+assertion in `publish.yml` fail the job if any `latest` tag is emitted.
+Consumers always pin an exact compound tag.
 
 ### Pre-flight (recommended)
 
 Before tagging, surface the Grype CVE set locally so the publish scan is clean.
 The publish gate (`.grype/policy.yaml`) enforces `fail-on-severity: high` against
-an `ignore:` accept-list. The first release (WU5) populated that list with the
-base image's gating CVEs, each with a dated justification — enough for a clean
-CI today, but known container-security debt tracked in ENG-578 (the long-term
-fix is a different base image derivation). Re-scan on every base bump and prune
-remediated entries.
+an `ignore:` accept-list. Re-scan on every base bump and prune remediated
+entries (container-security base debt is tracked in ENG-578).
 
 ```bash
-make smoke-native   # builds AND RUNS the product image on the daemon-native arch
-# smoke-native tags the local image convoy-postgres:18-3.6-smoke-<arch>
-make scan IMAGE=convoy-postgres:18-3.6-smoke-<arch>   # grype -c .grype/policy.yaml
+# Build AND RUN the target product image on the daemon-native arch:
+make smoke-native SMOKE_VERSION=18-3.7
+make scan IMAGE=convoy-postgres:18-3.7-smoke-<arch>   # grype -c .grype/policy.yaml
+
+make smoke-native SMOKE_VERSION=19-3.7
+make scan IMAGE=convoy-postgres:19-3.7-smoke-<arch>
 ```
 
 `<arch>` is the daemon's native arch (`arm64` on Apple Silicon, `amd64` on x86
 Linux). Any vulnerability at or above `high` not on the `ignore` list trips the
 gate. For each gating finding, either **patch** it (base bump or package pin) or
 **triage** it into `.grype/policy.yaml`'s `ignore:` with a dated inline
-justification (the file documents this exact entry shape) — **before** the tag
-is cut.
+justification — **before** the tag is cut.
 
 ### Cut the tag
 
@@ -444,8 +451,8 @@ From an up-to-date `main`:
 
 ```bash
 git checkout main && git pull --ff-only
-git tag -a 18-3.6-pgmq1.10 -m "convoy-postgres 18-3.6-pgmq1.10 (PG18 + PostGIS 3.6 + pgmq 1.10)"
-git push origin 18-3.6-pgmq1.10
+git tag -a 18-3.7-pgmq1.13 -m "convoy-postgres 18-3.7-pgmq1.13 (PG18 + PostGIS 3.7.1 + pgmq 1.13.2)"
+git push origin 18-3.7-pgmq1.13
 ```
 
 The `git push origin <tag>` is what fires the publish pipeline.
@@ -456,11 +463,14 @@ The tag push triggers `.github/workflows/publish.yml`, guarded to
 `github.repository == 'convoyai-public/docker-postgis'` (a tag on any other fork
 has no org secrets and must never publish). The pipeline, in order:
 
-1. **Multi-arch build** of `dockerfiles/18-3.6.dockerfile` (the WU3 product
-   image) for `linux/amd64,linux/arm64` via QEMU + buildx, `push: true`.
-2. **Triple-registry push** of the compound tag (see Published references).
-3. **No-`latest` assertion** — fails the job before any gate runs if
+1. **Tag validation & Dockerfile routing** via `scripts/resolve-tag.sh`
+   (`<PG-major>-<postgis>-<pgmq>[<-suffix>]` →
+   `dockerfiles/<PG-major>-<postgis>.dockerfile`).
+2. **No-`latest` assertion** — fails the job before any build or push if
    metadata-action emitted a `latest`.
+3. **Multi-arch build & triple-registry push** for `linux/amd64,linux/arm64` on
+   Blacksmith (`blacksmith-2vcpu-ubuntu-2404`) via QEMU +
+   `useblacksmith/build-push-action`, `push: true`.
 4. **Four sequential publish gates**, each failing the job on its regression:
    Grype policy scan → Syft CycloneDX SBOM → keyless cosign sign + SBOM attest
    (once per registry, three times) → cross-registry manifest parity.
@@ -468,37 +478,33 @@ has no org secrets and must never publish). The pipeline, in order:
 The design rationale for each gate is in the
 [WU4 section](#wu4-pr-validation--signed-multi-registry-multi-arch-publish-pipeline).
 `workflow_dispatch` is an alternate trigger (manual run from the Actions UI),
-useful for re-running the gates against an already-pushed tag without re-pushing
-it.
+accepting an optional `tag` input (defaulting to the ref name when dispatched
+against a tag ref).
 
 ### Published references
 
 The published **image name is `convoy-postgres`** across all three registries;
 the three registries are distinct prefixes over that same image name. Concrete
-pull refs for `18-3.6-pgmq1.10`:
+pull refs for a compound `<tag>` (e.g. `18-3.7-pgmq1.13`, `19-3.7-pgmq1.13`, or
+the migrated initial release `18-3.6-pgmq1.10`):
 
 | Registry | Pull reference |
 | --- | --- |
-| GAR (primary) | `us-central1-docker.pkg.dev/containerhosting/convoy/convoy-postgres:18-3.6-pgmq1.10` |
-| Docker Hub | `${DH_REPO_MARK}/convoy-postgres:18-3.6-pgmq1.10` |
-| GHCR | `ghcr.io/convoyai-public/convoy-postgres:18-3.6-pgmq1.10` |
+| GAR (primary) | `us-central1-docker.pkg.dev/containerhosting/convoy/convoy-postgres:<tag>` |
+| Docker Hub | `convoytech/convoy-postgres:<tag>` (`${DH_ORG}/convoy-postgres`) |
+| GHCR | `ghcr.io/convoyai-public/convoy-postgres:<tag>` |
 
-> **GHCR package visibility is `public`.** The `convoyai-public/convoy-postgres`
-> GHCR package is set public (2026-07-29) so cross-org consumer CI can pull it
-> without a per-repo grant: consumer repos live in the `convoyai` org (e.g.
-> `convoyai/core-platform`, `convoyai/data-platform`), a different org than the
-> package's `convoyai-public`. GitHub denies that cross-org pull and **masks the
-> denial as `manifest unknown`** — it looks like a bad tag/digest but the pinned
-> digest is correct. GitHub exposes no REST/GraphQL API to change an
-> org-package's visibility; it is a web-UI "Danger Zone" toggle on the package
-> only. (Docker Hub is already public; GAR needs Workload-Identity auth.)
+> **Package visibility is `public`** on both GHCR (`convoyai-public/convoy-postgres`,
+> set 2026-07-29) and Docker Hub (`convoytech/convoy-postgres`, set 2026-12-27)
+> so cross-org consumer CI (`convoyai/*`) and connected installs can pull without
+> per-repo grants. (GAR uses Workload-Identity / SA auth.)
 
-`GHA_GAR_HOST`/`GHA_GAR_PATH` and `DH_REPO_MARK` are provisioned as
-`convoyai-public` org variables; this document names the variables rather than
-fabricating the Docker Hub namespace. Reconciliation: the Linear AC's literal
-`docker pull convoyai/convoy-postgres:...` uses the **logical** image name; the
-concrete Docker Hub pull ref uses the `${DH_REPO_MARK}` namespace, **not**
-`convoyai`.
+`GHA_GAR_HOST`, `GHA_GAR_PATH`, and `DH_ORG` (`convoytech`, also defaulted in
+`publish.yml`) are provisioned as `convoyai-public` org variables; Docker Hub
+publishes with the Organization Access Token secret `DH_CONVOY_ORG_PUBLISH`
+(using `username: ${{ vars.DH_ORG || 'convoytech' }}`, per Docker Hub OAT rules).
+The legacy personal-account `markfrommn` credentials (`DH_USER_MARK` /
+`DH_REPO_MARK` / `DH_PAT_MARK`) are no longer used by `publish.yml`.
 
 ### Verify acceptance
 
@@ -697,10 +703,72 @@ tables. There is no PN1 remediation item to carry forward on the PG axis.
 
 `.github/workflows/compat.yml` mirrors `vendor-audit.yml`'s posture: weekly
 schedule (Monday 07:23 UTC, off-peak minute), `workflow_dispatch`, and tag push
-(`on.push.tags: ['18-*-*']`, same glob as `publish.yml`). It runs `make compat`
-and uploads the JSON results + scenario logs. It does **not** run on PRs and is
-**not** part of `presubmit`/`validate` (the scenarios are heavy +
-3rd-party-dependent). The workflow is **non-blocking**: `make compat` records
-each result and never aborts on the first failure, so a single fail does not
-mask the others or fail the CI job — the matrix is the evidence, uploaded as
+(`on.push.tags: ['18-*-*', '19-*-*']`, same globs as `publish.yml`). It runs
+`make compat` across a matrix of all active product versions (`18-3.7`,
+`19-3.7`) and uploads per-version JSON results + scenario logs. It does **not**
+run on PRs and is **not** part of `presubmit`/`validate` (the scenarios are
+heavy + 3rd-party-dependent). The workflow is **non-blocking**: `make compat`
+records each result and never aborts on the first failure, so a single fail does
+not mask the others or fail the CI job — the matrix is the evidence, uploaded as
 artifacts.
+
+## ENG-1799: `convoytech` org migration, PG 18-3.7, and PG 19-3.7
+
+ENG-1799 (related to ENG-581) moves Docker Hub publishing off the personal
+`markfrommn` namespace to the `convoytech` organization, merges forward upstream
+to PostgreSQL 19 GA + PostGIS 3.7, updates PostgreSQL 18, and bumps `pgmq`.
+
+### Summary of changes
+
+- **Docker Hub org cutover (`markfrommn` → `convoytech`):** `publish.yml` now
+  authenticates with `username: ${{ vars.DH_ORG || 'convoytech' }}` and
+  `password: ${{ secrets.DH_CONVOY_ORG_PUBLISH }}` (Docker Hub Organization
+  Access Token) and pushes to `${{ vars.DH_ORG || 'convoytech' }}/convoy-postgres`.
+- **Immutable migration of `18-3.6-pgmq1.10`:** Rather than re-running CI (which
+  would rebuild against newer base layers and break existing digest pins),
+  `ghcr.io/convoyai-public/convoy-postgres:18-3.6-pgmq1.10` was copied to
+  `docker.io/convoytech/convoy-postgres:18-3.6-pgmq1.10` via `oras copy -r`,
+  preserving the exact multi-arch manifest-list digest
+  (`sha256:aea2a5d601466628134284483aba496b980f803b4feb76f598d6e7e1d2c4e7c6`),
+  per-arch manifests + BuildKit attestations, and both OCI-referrer cosign
+  artifacts (keyless OIDC signature + CycloneDX SBOM attestation). Public
+  unauthenticated pull and `cosign verify` were confirmed after setting the
+  `convoytech/convoy-postgres` repo public.
+- **Upstream sync & product Dockerfiles (`18-3.7` + `19-3.7`):** Fast-forwarded
+  `convoy-vendor` from `2bcd236` to `75d915b` (PostgreSQL 19 GA + PostGIS 3.7 on
+  Debian Trixie). Replaced `dockerfiles/18-3.6.dockerfile` with
+  `dockerfiles/18-3.7.dockerfile` (`postgres:18-trixie`, PG 18.7) and
+  `dockerfiles/19-3.7.dockerfile` (`postgres:19-trixie`, PG 19.0):
+  - **PostGIS `3.7.1+dfsg-1.pgdg13+1`** — both `postgresql-${PG_MAJOR}-postgis-3`
+    and `postgresql-${PG_MAJOR}-postgis-3-scripts` are pinned to the same PGDG
+    version (catching and preventing the library/scripts version drift that
+    occurs when `-scripts` floats ahead of the library package; `smoke-run.sh`
+    now also fails if `postgis_full_version()` reports `need upgrade` or
+    `are newer than`). Confirmed present in PGDG for both `amd64` and `arm64`.
+  - **Breaking change inherited from PostGIS 3.7:** `postgis_tiger_geocoder` and
+    `address_standardizer` are no longer provided by PostGIS 3.7 packages.
+  - **`pgmq v1.13.2`** (bumped from `v1.10.0` for `v1.13.1` `search_path` /
+    `pg_monitor` security fixes and `v1.13.2` `pgmq.create()` locking fix).
+  - **`COPY --chmod=0644` / `--chmod=0755`** on `initdb-postgis.sh` and
+    `update-postgis.sh` eliminates the host-umask `0640`/`0660` initdb
+    permission footgun locally.
+- **Parameterized publish & multi-version CI:** `publish.yml` triggers on
+  `18-*-*` and `19-*-*` and uses `scripts/resolve-tag.sh` to validate compound
+  tags (`<PG>-<postgis>-<pgmq>[<-suffix>]`) and route to
+  `dockerfiles/<PG>-<postgis>.dockerfile`. `make presubmit` (`ci.yml`) runs
+  `smoke-native-all` across both `18-3.7` and `19-3.7`.
+- **Grype policy refresh (`.grype/policy.yaml`):** Re-scanned both `18-3.7` and
+  `19-3.7`, pruned remediated July-2026 CVEs, and triaged the remaining 106
+  Debian Trixie / PGDG `wont-fix`/`not-fixed` High/Critical findings (0
+  fixed-available CVEs after `apt-get upgrade -y`).
+
+### PG 19.0 add-on compatibility snapshot (`19-3.7`)
+
+Verified locally with `make compat COMPAT_VERSION=19-3.7` (2026-12-27); all
+three Convoy add-ons pass migrations cleanly against PostgreSQL 19.0:
+
+| Add-on | Pinned image | ORM / engine | PG version | Result |
+| --- | --- | --- | --- | --- |
+| GlitchTip | `glitchtip/glitchtip:6.2.2` | Django | PostgreSQL 19.0 | **PASS** (17s) |
+| Umami | `umamisoftware/umami:3.2.0` (Prisma 7.8.0) | Prisma `migrate deploy` | PostgreSQL 19.0 | **PASS** (21s) |
+| Prefect | `prefecthq/prefect:3.8.0-python3.12` | Alembic / SQLAlchemy | PostgreSQL 19.0 | **PASS** (10s) |

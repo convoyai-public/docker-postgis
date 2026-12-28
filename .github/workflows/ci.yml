@@ -1,7 +1,7 @@
-# Convoy CI for docker-postgres — thin plumbing only (TOOLSPEC: no build/test
+# Convoy CI for docker-postgis — thin plumbing only (TOOLSPEC: no build/test
 # policy in YAML). Invokes the same Make targets developers run locally.
-# Publish/sign/multi-arch are WU4; this tier only validates + builds the
-# unmodified upstream baseline.
+# Fast PR tier: static validation + runnable native-arch smoke on all active
+# Convoy product images (18-3.7 and 19-3.7).
 name: ci
 
 on:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   presubmit:
-    name: presubmit (validate + upstream baseline smoke)
+    name: presubmit (validate + native runnable smokes)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -27,13 +27,6 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-
-      # Ubuntu 24.04 ships GNU Make 4.3; TOOLSPEC requires 4.4+. Build the
-      # official 4.4.1 release with its dependency-free bootstrap (build.sh),
-      # sha256-verified. Shared composite action keeps ci.yml and vendor-audit.yml
-      # in lockstep.
-      # - name: Provide GNU Make 4.4+
-      #   uses: ./.github/actions/provision-make
 
       # Populate the pinned tool cache from tools/tools.yaml (authoritative in CI).
       - name: Populate pinned tool cache

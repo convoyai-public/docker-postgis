@@ -1,12 +1,12 @@
-# Scheduled + dispatch + on-tag extension-compatibility scenarios (WU6 / ENG-522).
+# Scheduled + dispatch + on-tag extension-compatibility scenarios (WU6 / ENG-522;
+# updated for PG 18-3.7 + PG 19-3.7 in ENG-1799).
 #
-# Runs `make compat`, which builds the convoy-postgres product image locally
-# (dockerfiles/18-3.6.dockerfile — the exact bytes WU5 publishes; no registry
-# pull keeps CI deterministic) and exercises three add-on migration scenarios
-# against it: GlitchTip (Django), Umami (Prisma), and Prefect (Alembic). Each
-# scenario brings up a convoy-postgres container, runs the add-on's migration,
-# and asserts the expected DB schema — isolating whether each ORM/migration
-# engine accepts PostgreSQL 18.
+# Runs `make compat` for each active Convoy product image (18-3.7 and 19-3.7),
+# building the product Dockerfile locally and exercising three add-on migration
+# scenarios against it: GlitchTip (Django), Umami (Prisma), and Prefect
+# (Alembic). Each scenario brings up a convoy-postgres container, runs the
+# add-on's migration, and asserts the expected DB schema — isolating whether
+# each ORM/migration engine accepts the target PostgreSQL major.
 #
 # Posture mirrors vendor-audit.yml: scheduled (weekly, off-peak cron) +
 # workflow_dispatch + tag push. It does NOT run on PRs and is NOT part of
@@ -14,8 +14,8 @@
 # structured JSON results + per-scenario logs are uploaded as artifacts.
 #
 # An HONEST pass/fail is the deliverable: a scenario may fail (e.g. an ORM
-# rejecting PG18) without failing this workflow — the matrix documents it.
-# `make compat` records each result regardless and never aborts on the first
+# rejecting a new PG major) without failing this workflow — the matrix documents
+# it. `make compat` records each result regardless and never aborts on the first
 # failure, so a single fail does not mask the other two results.
 name: compat
 
@@ -25,18 +25,25 @@ on:
   workflow_dispatch:
   push:
     tags:
-      # Same compound-tag glob as publish.yml; fires alongside a release so the
-      # compat matrix tracks the image consumers actually pin.
+      # Same compound-tag globs as publish.yml; fires alongside a release so the
+      # compat matrix tracks the images consumers actually pin.
       - '18-*-*'
+      - '19-*-*'
 
 permissions:
   contents: read
 
 jobs:
   compat:
-    name: compat (GlitchTip + Umami + Prefect migrate vs convoy-postgres)
+    name: compat (${{ matrix.version }} — GlitchTip + Umami + Prefect)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - '18-3.7'
+          - '19-3.7'
     steps:
       - name: Checkout
         # actions/checkout v4
@@ -50,15 +57,17 @@ jobs:
         run: make tools
 
       - name: Run compatibility scenarios
-        run: make compat
+        env:
+          COMPAT_VERSION: ${{ matrix.version }}
+        run: make compat COMPAT_VERSION="$COMPAT_VERSION"
 
       - name: Upload results + logs
         # actions/upload-artifact v4
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: compat-results
+          name: compat-results-${{ matrix.version }}
           path: |
-            build/compat-results.json
-            build/compat-*.log
+            build/compat-results-${{ matrix.version }}.json
+            build/compat-${{ matrix.version }}-*.log
           if-no-files-found: warn

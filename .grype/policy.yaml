@@ -1,4 +1,4 @@
-# Grype policy gate for the `convoy-postgres` published image (WU4 publish pipeline).
+# Grype policy gate for the `convoy-postgres` published images (WU4 / ENG-1799).
 #
 # This is a grype CONFIGURATION file — consumed via `grype <img> -c .grype/policy.yaml`
 # (grype has no separate --policy flag). The `make scan IMAGE=<ref>` gate (GNUmakefile)
@@ -9,95 +9,124 @@
 #      and `make scan` / the publish workflow fail the publish job before signing.
 #   2. ignore — the documented ACCEPT-LIST. A vulnerability listed here is accepted
 #      with a recorded justification. Add an entry ONLY with an inline comment
-#      recording why (fixed-upstream-but-not-in-our-base, wontfix-because-X, etc.).
-#      The empty list below is the starting posture for the first tag (WU5): the
-#      gate is real, and the first scan surfaces the actual CVE set, which is then
-#      patched (base bump / package pin) or triaged into this list with a reason.
+#      recording why (fixed-upstream-but-not-in-our-base, wont-fix, not-fixed, etc.).
 #
-# Threshold choice: `high`. The base is `postgres:18-trixie` + PGDG PostGIS + a
-# source-built pgmq; the first scan at WU5's tag cut surfaces the real CVE set,
-# which is then patched or recorded here. Lowering to `critical` would weaken the
-# gate; keep `high` and triage exceptions into the ignore list with justifications.
+# Threshold choice: `high`. Base images are `postgres:18-trixie` / `postgres:19-trixie`
+# + PGDG PostGIS 3.7.1 + source-built pgmq v1.13.2. Re-scan on every base bump and
+# prune remediated entries. Container-security base debt is tracked in ENG-578.
 #
 # Reference: https://oss.anchore.com/docs/reference/grype/configuration/
 fail-on-severity: "high"
 
-# Triaged accept-list. Empty by design at WU4 (the gate ships live; WU5's first
-# tag populates real exceptions here). Each entry MUST carry a justification.
+# Triaged 2026-12-27 (ENG-1799): pruned remediated July-2026 CVEs and refreshed
+# against postgres:18-trixie (18.7) + postgres:19-trixie (19.0) + PostGIS 3.7.1
+# + pgmq 1.13.2. All 106 High/Critical findings below have fix-state `wont-fix`
+# or `not-fixed` in Debian Trixie / PGDG (0 fixed-available CVEs after
+# `apt-get upgrade -y`).
 ignore:
-# Example shape (add real triaged exceptions at WU5):
-#   - vulnerability: "CVE-XXXX-YYYYY"
-#     package:
-#       name: "libfoo"egrep 'High|Critical' foo.cves | gsed 's|(\(wo.*fix\))| |g' | egrep 'Critical|High' | awk '{print $4}' | sort -n -t - -k 2,2 -k 3,3 | uniq  | awk '{printf("  - vulnerability: \"%s\"\n", $1); }'
-  - vulnerability: "CVE-2025-14932"
-  - vulnerability: "CVE-2025-14933"
-  - vulnerability: "CVE-2025-14934"
-  - vulnerability: "CVE-2025-14935"
-  - vulnerability: "CVE-2025-14936"
-  - vulnerability: "CVE-2025-59375"
-  - vulnerability: "CVE-2025-68431"
-  - vulnerability: "CVE-2025-69720"
-  - vulnerability: "CVE-2026-4738"
-  - vulnerability: "CVE-2026-5435"
-  - vulnerability: "CVE-2026-5450"
-  - vulnerability: "CVE-2026-5928"
-  - vulnerability: "CVE-2026-6653"
-  - vulnerability: "CVE-2026-7017"
-  - vulnerability: "CVE-2026-8086"
-  - vulnerability: "CVE-2026-8087"
-  - vulnerability: "CVE-2026-8286"
-  - vulnerability: "CVE-2026-8376"
-  - vulnerability: "CVE-2026-8924"
-  - vulnerability: "CVE-2026-8926"
-  - vulnerability: "CVE-2026-8927"
-  - vulnerability: "CVE-2026-8932"
-  - vulnerability: "CVE-2026-9079"
-  - vulnerability: "CVE-2026-9080"
-  - vulnerability: "CVE-2026-9538"
-  - vulnerability: "CVE-2026-9545"
-  - vulnerability: "CVE-2026-10536"
-  - vulnerability: "CVE-2026-11822"
-  - vulnerability: "CVE-2026-11824"
-  - vulnerability: "CVE-2026-11856"
-  - vulnerability: "CVE-2026-12064"
-  - vulnerability: "CVE-2026-12087"
-  - vulnerability: "CVE-2026-13221"
-  - vulnerability: "CVE-2026-16389"
-  - vulnerability: "CVE-2026-24882"
-  - vulnerability: "CVE-2026-25210"
-  - vulnerability: "CVE-2026-32740"
-  - vulnerability: "CVE-2026-32741"
-  - vulnerability: "CVE-2026-32882"
-  - vulnerability: "CVE-2026-33164"
-  - vulnerability: "CVE-2026-41071"
-  - vulnerability: "CVE-2026-41080"
-  - vulnerability: "CVE-2026-41992"
-  - vulnerability: "CVE-2026-42496"
-  - vulnerability: "CVE-2026-42497"
-  - vulnerability: "CVE-2026-44168"
-  - vulnerability: "CVE-2026-44171"
-  - vulnerability: "CVE-2026-44172"
-  - vulnerability: "CVE-2026-45186"
-  - vulnerability: "CVE-2026-47247"
-  - vulnerability: "CVE-2026-48029"
-  - vulnerability: "CVE-2026-48163"
-  - vulnerability: "CVE-2026-48165"
-  - vulnerability: "CVE-2026-48959"
-  - vulnerability: "CVE-2026-48961"
-  - vulnerability: "CVE-2026-48962"
-  - vulnerability: "CVE-2026-49014"
-  - vulnerability: "CVE-2026-49261"
-  - vulnerability: "CVE-2026-49295"
-  - vulnerability: "CVE-2026-49346"
-  - vulnerability: "CVE-2026-54369"
-  - vulnerability: "CVE-2026-54370"
-  - vulnerability: "CVE-2026-56208"
-  - vulnerability: "CVE-2026-56209"
-  - vulnerability: "CVE-2026-56210"
-  - vulnerability: "CVE-2026-56211"
-  - vulnerability: "CVE-2026-57432"
-  - vulnerability: "CVE-2026-57433"
-  - vulnerability: "CVE-2026-66032"
-  - vulnerability: "CVE-2026-66033"
-  - vulnerability: "CVE-2026-66034"
-  - vulnerability: "CVE-2026-66035"
+  - vulnerability: "CVE-2025-14932" # High (wont-fix) libnetcdf22
+  - vulnerability: "CVE-2025-14933" # High (wont-fix) libnetcdf22
+  - vulnerability: "CVE-2025-14934" # High (wont-fix) libnetcdf22
+  - vulnerability: "CVE-2025-14935" # High (wont-fix) libnetcdf22
+  - vulnerability: "CVE-2025-14936" # High (wont-fix) libnetcdf22
+  - vulnerability: "CVE-2025-69720" # High (wont-fix) libncursesw6,libtinfo6,ncurses-base,ncurses-bin
+  - vulnerability: "CVE-2026-4738" # Critical (wont-fix) gdal-data,gdal-plugins,libgdal39
+  - vulnerability: "CVE-2026-6653" # Critical (wont-fix) libxml2
+  - vulnerability: "CVE-2026-8086" # High (wont-fix) gdal-data,gdal-plugins,libgdal39
+  - vulnerability: "CVE-2026-8087" # High (wont-fix) gdal-data,gdal-plugins,libgdal39
+  - vulnerability: "CVE-2026-8926" # Critical (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-8932" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-9079" # Critical (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-9080" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-9538" # High (wont-fix) libperl5.40,perl,perl-base,perl-modules-5.40
+  - vulnerability: "CVE-2026-9545" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-10536" # Critical (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-11856" # Critical (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-12064" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-13608" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-14164" # High (wont-fix) libarchive13t64
+  - vulnerability: "CVE-2026-18924" # Critical (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-19931" # Critical (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-24882" # High (wont-fix) gnupg/gpg
+  - vulnerability: "CVE-2026-49014" # High (wont-fix) gdal-data,gdal-plugins,libgdal39
+  - vulnerability: "CVE-2026-52490" # Critical (wont-fix) libtiff6
+  - vulnerability: "CVE-2026-54369" # High (wont-fix) libacl1
+  - vulnerability: "CVE-2026-54370" # High (wont-fix) libacl1
+  - vulnerability: "CVE-2026-73515" # High (wont-fix) postgresql-*-postgis-3
+  - vulnerability: "CVE-2026-74860" # High (wont-fix) libxml2
+  - vulnerability: "CVE-2026-76642" # High (wont-fix) util-linux/bsdutils/mount
+  - vulnerability: "CVE-2026-78408" # High (wont-fix) util-linux/bsdutils/mount
+  - vulnerability: "CVE-2026-78409" # High (wont-fix) util-linux/bsdutils/mount
+  - vulnerability: "CVE-2026-78410" # High (wont-fix) util-linux/bsdutils/mount
+  - vulnerability: "CVE-2026-80229" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-80230" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-80255" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-82209" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-82560" # High (wont-fix) libperl5.40,perl,perl-base,perl-modules-5.40
+  - vulnerability: "CVE-2026-86095" # High (wont-fix) libnetcdf22
+  - vulnerability: "CVE-2026-86138" # High (wont-fix) libxml2
+  - vulnerability: "CVE-2026-86140" # High (wont-fix) libxml2
+  - vulnerability: "CVE-2026-86142" # High (wont-fix) libxml2
+  - vulnerability: "CVE-2026-86143" # High (wont-fix) libxml2
+  - vulnerability: "CVE-2026-86144" # High (wont-fix) libxml2
+  - vulnerability: "CVE-2026-86409" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-86410" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-86414" # Critical (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-87862" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-87863" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-87864" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-87865" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-92386" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-92387" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-92388" # Critical (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-92389" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-92390" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-92391" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-94266" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-95619" # High (wont-fix) gcc-14-base,libstdc++6
+  - vulnerability: "CVE-2026-101679" # High (not-fixed) libmariadb3,mariadb-common
+  - vulnerability: "CVE-2026-101775" # High (not-fixed) libmariadb3,mariadb-common
+  - vulnerability: "CVE-2026-101796" # High (not-fixed) libmariadb3,mariadb-common
+  - vulnerability: "CVE-2026-102010" # High (wont-fix) gcc-14-base,libstdc++6
+  - vulnerability: "CVE-2026-107161" # High (wont-fix) libsasl2-2,libsasl2-modules-db
+  - vulnerability: "CVE-2026-107705" # High (not-fixed) libpoppler147
+  - vulnerability: "CVE-2026-107778" # High (wont-fix) krb5
+  - vulnerability: "CVE-2026-107928" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-107929" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-111124" # High (wont-fix) libcfitsio10t64
+  - vulnerability: "CVE-2026-111125" # High (wont-fix) libcfitsio10t64
+  - vulnerability: "CVE-2026-111878" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-111950" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-111951" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-111952" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-111954" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-113351" # High (wont-fix) libexpat1
+  - vulnerability: "CVE-2026-115504" # High (wont-fix) libcfitsio10t64
+  - vulnerability: "CVE-2026-115506" # High (wont-fix) libexpat1
+  - vulnerability: "CVE-2026-117610" # High (not-fixed) libexpat1
+  - vulnerability: "CVE-2026-118370" # High (not-fixed) libexpat1
+  - vulnerability: "CVE-2026-119373" # High (wont-fix) libsqlite3-0
+  - vulnerability: "CVE-2026-119374" # High (wont-fix) libsqlite3-0
+  - vulnerability: "CVE-2026-119379" # High (wont-fix) libsqlite3-0
+  - vulnerability: "CVE-2026-119586" # High (wont-fix) libsqlite3-0
+  - vulnerability: "CVE-2026-120664" # High (wont-fix) libssl3t64,openssl
+  - vulnerability: "CVE-2026-124334" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-125700" # High (wont-fix) libcurl3t64-gnutls,libcurl4t64
+  - vulnerability: "CVE-2026-137326" # High (wont-fix) libicu76
+  - vulnerability: "CVE-2026-137717" # High (not-fixed) krb5
+  - vulnerability: "CVE-2026-137992" # High (not-fixed) libexpat1
+  - vulnerability: "CVE-2026-141595" # High (not-fixed) libexpat1
+  - vulnerability: "CVE-2026-141596" # High (not-fixed) libexpat1
+  - vulnerability: "CVE-2026-144603" # High (not-fixed) postgresql-*-postgis-3
+  - vulnerability: "CVE-2026-144604" # High (not-fixed) postgresql-*-postgis-3
+  - vulnerability: "CVE-2026-144713" # High (not-fixed) krb5
+  - vulnerability: "CVE-2026-144714" # High (not-fixed) krb5
+  - vulnerability: "CVE-2026-144715" # High (not-fixed) krb5
+  - vulnerability: "CVE-2026-146837" # High (wont-fix) libc-bin,libc-l10n,libc6,locales
+  - vulnerability: "CVE-2026-146838" # High (wont-fix) libc-bin,libc-l10n,libc6,locales
+  - vulnerability: "CVE-2026-148636" # High (not-fixed) libperl5.40,perl,perl-base,perl-modules-5.40
+  - vulnerability: "CVE-2026-151128" # Critical (not-fixed) libperl5.40,perl,perl-base,perl-modules-5.40
+  - vulnerability: "CVE-2026-151129" # Critical (not-fixed) libperl5.40,perl,perl-base,perl-modules-5.40
+  - vulnerability: "CVE-2026-154739" # High (wont-fix) libsqlite3-0
+  - vulnerability: "CVE-2026-154740" # High (wont-fix) libsqlite3-0
+  - vulnerability: "CVE-2026-159452" # High (wont-fix) libsqlite3-0

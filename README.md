@@ -12,10 +12,16 @@
 
 [![Build Status](https://github.com/postgis/docker-postgis/workflows/Docker%20PostGIS%20CI/badge.svg)](https://github.com/postgis/docker-postgis/actions) [![Join the chat at https://gitter.im/postgis/docker-postgis](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/postgis/docker-postgis?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
 
+> [!WARNING]
+> **Breaking change (2026-10):** Debian images moved to **trixie** with PostGIS **3.7**; `*-3.5` and `*-3.6` tags are no longer updated.
+> Upgrading from `*-3.5` (bullseye) to `*-3.7` (trixie) also changes the OS and glibc version, which can corrupt text indexes.
+> **The safest way is a full `pg_dump` and `pg_restore` into a new database!**
+> PostGIS 3.7 no longer provides the `postgis_tiger_geocoder` and `address_standardizer` extensions; check your databases before upgrading from `*-3.6`.
+
 **⚠️ Breaking change (PostgreSQL 18+):**
 Default `VOLUME` path changed to `/var/lib/postgresql`
 
-The `postgis/postgis` image provides tags for running Postgres with [PostGIS](http://postgis.net/) extensions installed. This image is based on the official [`postgres`](https://registry.hub.docker.com/_/postgres/) image and provides Debian and Alpine variants for PostGIS 3.5.x and 3.6.x that are compatible with PostgreSQL versions 14, 15, 16, 17 and 18. Additionally, image variants are provided for PostgreSQL 17 and 18, built with PostGIS (and its dependencies) from their respective master branches. These are tagged as `17-master` and `18-master`.
+The `postgis/postgis` image provides tags for running Postgres with [PostGIS](http://postgis.net/) extensions installed. This image is based on the official [`postgres`](https://registry.hub.docker.com/_/postgres/) image and provides Debian and Alpine variants for PostGIS 3.7.x, compatible with PostgreSQL 14, 15, 16, 17, 18 and 19. Test images are also provided for builds from the PostGIS/GEOS/PROJ/GDAL master branches (`*-master`).
 
 This image ensures that the default database created by the parent `postgres` image will have the following extensions installed:
 
@@ -23,38 +29,29 @@ This image ensures that the default database created by the parent `postgres` im
 |--------------------------|-----|
 | `postgis`                | yes |
 | `postgis_topology`       | yes |
-| `postgis_tiger_geocoder` | yes, for PostGIS < 3.7 |
 | `postgis_raster` | no (available) |
 | `postgis_sfcgal` | no (available) |
-| `address_standardizer`| no (available) |
-| `address_standardizer_data_us`| no (available) |
 
-For PostGIS 3.5 and 3.6 images, `address_standardizer` and `address_standardizer_data_us` are available from the PostGIS package but are not initialized by default. For `*-master` images tracking PostGIS >= 3.7, `address_standardizer` is installed separately from https://github.com/postgis/address_standardizer, while `postgis_tiger_geocoder` is no longer provided by PostGIS.
+Starting with PostGIS 3.7, `address_standardizer` and `postgis_tiger_geocoder` are no longer provided by PostGIS, so the `*-3.7` images include neither of them (nor `h3`). The `*-master` images install `address_standardizer` from https://github.com/postgis/address_standardizer, `postgis_tiger_geocoder` from https://github.com/postgis/postgis_tiger_geocoder (and `h3` from https://github.com/postgis/h3-pg) separately; these are available but not initialized by default.
 
 Unless `-e POSTGRES_DB` is passed to the container at startup time, this database will be named after the admin user (either `postgres` or the user specified with `-e POSTGRES_USER`). If you would prefer to use the older template database mechanism for enabling PostGIS, the image also provides a PostGIS-enabled template database called `template_postgis`.
 
-## Versions (2026-06-19)
+## Versions (2026-12-04)
 
 Supported architecture: `amd64` (x86-64)
 
-Recommended versions for new users are:
+Recommended version for new users:
 
-* `postgis/postgis:18-3.6`
+* `postgis/postgis:18-3.7`
   * ⚠️ Uses `VOLUME` path `/var/lib/postgresql` (changed in PostgreSQL 18+)
-* `postgis/postgis:17-3.5`
-  * Uses legacy `VOLUME` path `/var/lib/postgresql/data`
+* `postgis/postgis:19-3.7` is also available, but PostgreSQL 19 is a brand-new major release; for production we still recommend `18-3.7` until 19 has matured.
 
 ### Debian based (recommended)
 
 * This Docker-PostGIS image has a cautious release cycle to guarantee high stability.
   * By "cautious", we mean it does not always have the latest versions of geos, proj, gdal, and sfcgal packages.
-* We use PostGIS, geos, proj, gdal, and sfcgal packages from the Debian repository.
-  * In the Debian Bullseye repository (for PostgreSQL 14 to 17), the versions are:
-    * geos=3.9
-    * gdal=3.2
-    * proj=7.2
-    * sfcgal=1.3.9
-  * In the Debian Trixie repository (for PostgreSQL 18+), the versions are:
+* We use the PostGIS packages from the [PostgreSQL Apt Repository (PGDG)](https://wiki.postgresql.org/wiki/Apt), and the geos, proj, gdal, and sfcgal packages from the Debian repository.
+  * In the Debian Trixie repository (for all PostgreSQL versions), the versions are:
     * geos=3.13
     * gdal=3.10
     * proj=9.6
@@ -65,41 +62,43 @@ Recommended versions for new users are:
 <!-- This part is automatically generated by ./update.sh. Do not modify this section manually. -->
 | DockerHub image | Dockerfile | OS | Postgres | PostGIS |
 | --------------- | ---------- | -- | -------- | ------- |
-| [postgis/postgis:14-3.5](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=14-3.5) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/14-3.5/Dockerfile) | debian:bullseye | 14 | 3.5.2 |
-| [postgis/postgis:15-3.5](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=15-3.5) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/15-3.5/Dockerfile) | debian:bullseye | 15 | 3.5.2 |
-| [postgis/postgis:16-3.5](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=16-3.5) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/16-3.5/Dockerfile) | debian:bullseye | 16 | 3.5.2 |
-| [postgis/postgis:17-3.5](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=17-3.5) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/17-3.5/Dockerfile) | debian:bullseye | 17 | 3.5.2 |
-| [postgis/postgis:18-3.6](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=18-3.6) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/18-3.6/Dockerfile) | debian:trixie | 18 | 3.6.4 |
+| [postgis/postgis:14-3.7](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=14-3.7) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/14-3.7/Dockerfile) | debian:trixie | 14 | 3.7.0 |
+| [postgis/postgis:15-3.7](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=15-3.7) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/15-3.7/Dockerfile) | debian:trixie | 15 | 3.7.0 |
+| [postgis/postgis:16-3.7](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=16-3.7) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/16-3.7/Dockerfile) | debian:trixie | 16 | 3.7.0 |
+| [postgis/postgis:17-3.7](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=17-3.7) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/17-3.7/Dockerfile) | debian:trixie | 17 | 3.7.0 |
+| [postgis/postgis:18-3.7](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=18-3.7) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/18-3.7/Dockerfile) | debian:trixie | 18 | 3.7.0 |
+| [postgis/postgis:19-3.7](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=19-3.7) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/19-3.7/Dockerfile) | debian:trixie | 19 | 3.7.0 |
 <!-- debian_autogenerated_end  -->
 
 ### Alpine based
 
 * The base operating system is [Alpine Linux](https://alpinelinux.org/). It is designed to be small, simple, and secure, and it's based on [musl libc](https://musl.libc.org/).
 * In the Alpine 3.24 version, the package versions are:
-  * geos=3.14.1
-  * gdal=3.13.0
-  * proj=9.8.1
-  * sfcgal=2.2.0
+  * geos=3.14
+  * gdal=3.13
+  * proj=9.8
+  * sfcgal=2.2
 * PostGIS is compiled from source, making it a bit more challenging to extend.
 
 <!-- alpine_autogenerated_begin  -->
 <!-- This part is automatically generated by ./update.sh. Do not modify this section manually. -->
 | DockerHub image | Dockerfile | OS | Postgres | PostGIS |
 | --------------- | ---------- | -- | -------- | ------- |
-| [postgis/postgis:14-3.5-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=14-3.5-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/14-3.5/alpine/Dockerfile) | alpine:3.24 | 14 | 3.5.7 |
-| [postgis/postgis:15-3.5-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=15-3.5-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/15-3.5/alpine/Dockerfile) | alpine:3.24 | 15 | 3.5.7 |
-| [postgis/postgis:16-3.5-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=16-3.5-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/16-3.5/alpine/Dockerfile) | alpine:3.24 | 16 | 3.5.7 |
-| [postgis/postgis:17-3.5-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=17-3.5-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/17-3.5/alpine/Dockerfile) | alpine:3.24 | 17 | 3.5.7 |
-| [postgis/postgis:17-3.6-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=17-3.6-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/17-3.6/alpine/Dockerfile) | alpine:3.24 | 17 | 3.6.4 |
-| [postgis/postgis:18-3.6-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=18-3.6-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/18-3.6/alpine/Dockerfile) | alpine:3.24 | 18 | 3.6.4 |
+| [postgis/postgis:14-3.7-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=14-3.7-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/14-3.7/alpine/Dockerfile) | alpine:3.24 | 14 | 3.7.0 |
+| [postgis/postgis:15-3.7-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=15-3.7-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/15-3.7/alpine/Dockerfile) | alpine:3.24 | 15 | 3.7.0 |
+| [postgis/postgis:16-3.7-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=16-3.7-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/16-3.7/alpine/Dockerfile) | alpine:3.24 | 16 | 3.7.0 |
+| [postgis/postgis:17-3.7-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=17-3.7-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/17-3.7/alpine/Dockerfile) | alpine:3.24 | 17 | 3.7.0 |
+| [postgis/postgis:18-3.7-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=18-3.7-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/18-3.7/alpine/Dockerfile) | alpine:3.24 | 18 | 3.7.0 |
+| [postgis/postgis:19-3.7-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=19-3.7-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/19-3.7/alpine/Dockerfile) | alpine:3.24 | 19 | 3.7.0 |
 <!-- alpine_autogenerated_end  -->
 
 ### Test images
 
 * We provide alpha, beta, release candidate (rc), and development (identified as ~master) versions.
 * For `*-master` images, the template is updated manually, which might lead to a delay of a few weeks sometimes.
-* Current PostGIS 3.7 development images use the up-to-date CGAL revision from the `6.1.x-branch`.
-* Starting with PostGIS >= 3.7, PostGIS itself no longer includes the `address_standardizer` and `postgis_tiger_geocoder` extensions. The `*-master` images install `address_standardizer` separately from https://github.com/postgis/address_standardizer and run its upstream-style installcheck. See: https://lists.osgeo.org/pipermail/postgis-devel/2026-February/030730.html
+* Current PostGIS development (`*-master`) images use the up-to-date CGAL revision from the `6.2.x-branch`.
+* Since PostGIS 3.7, PostGIS itself no longer includes the `address_standardizer` and `postgis_tiger_geocoder` extensions. The `*-master` images install them separately from the `main` branch of https://github.com/postgis/address_standardizer and https://github.com/postgis/postgis_tiger_geocoder, and run their upstream-style installcheck (the tiger geocoder regressions include the `address_standardizer`-based PAGC normalizer tests). See: https://lists.osgeo.org/pipermail/postgis-devel/2026-February/030730.html
+* The standalone `postgis_tiger_geocoder` uses its own versioning (e.g. `2026.1`) instead of the PostGIS version. Databases with an older, PostGIS-bundled `postgis_tiger_geocoder` are not upgraded automatically by `update-postgis.sh`; run `ALTER EXTENSION postgis_tiger_geocoder UPDATE;` manually.
 * They also install the `h3` and `h3_postgis` extensions from the `main` branch of https://github.com/postgis/h3-pg; because this is a development branch, their extension version may appear as `unreleased`.
 
 <!-- test_autogenerated_begin  -->
@@ -109,9 +108,7 @@ Recommended versions for new users are:
 | [postgis/postgis:16-master](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=16-master) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/16-master/Dockerfile) | debian:trixie | 16 | development: postgis, geos, proj, gdal |
 | [postgis/postgis:17-master](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=17-master) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/17-master/Dockerfile) | debian:trixie | 17 | development: postgis, geos, proj, gdal |
 | [postgis/postgis:18-master](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=18-master) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/18-master/Dockerfile) | debian:trixie | 18 | development: postgis, geos, proj, gdal |
-| [postgis/postgis:19beta1-3.6](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=19beta1-3.6) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/19beta1-3.6/Dockerfile) | debian:trixie | 19beta1 | 3.6.4 |
-| [postgis/postgis:19beta1-3.6-alpine](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=19beta1-3.6-alpine) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/19beta1-3.6/alpine/Dockerfile) | alpine:3.24 | 19beta1 | 3.6.4 |
-| [postgis/postgis:19beta1-master](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=19beta1-master) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/19beta1-master/Dockerfile) | debian:trixie | 19beta1 | development: postgis, geos, proj, gdal |
+| [postgis/postgis:19-master](https://registry.hub.docker.com/r/postgis/postgis/tags?page=1&name=19-master) | [Dockerfile](https://github.com/postgis/docker-postgis/blob/master/19-master/Dockerfile) | debian:trixie | 19 | development: postgis, geos, proj, gdal |
 <!-- test_autogenerated_end  -->
 
 ## Usage
@@ -224,7 +221,7 @@ If you wish to experiment with this feature, please do so **at your own risk**, 
 
 * You can add options for using SSL ( [see postgres example](https://github.com/docker-library/postgres/issues/989#issuecomment-1222648067) )
   * `-c ssl=on -c ssl_cert_file=/var/lib/postgresql/server.crt -c ssl_key_file=/var/lib/postgresql/server.key`
-* Or you can use [SSH Tunnels](https://www.postgresql.org/docs/15/ssh-tunnels.html) with `-p 127.0.0.1:5432:5432`
+* Or you can use [SSH Tunnels](https://www.postgresql.org/docs/current/ssh-tunnels.html) with `-p 127.0.0.1:5432:5432`
 
 ### Security scanner information
 
@@ -237,7 +234,7 @@ For more specific issues related to the Postgres Docker image, you can search us
 * Optimizing Security Scans:
 It's advisable to focus on scanning and fixing issues that can be resolved.
 Use this command to scan for fixable issues only:
-  * `trivy image --ignore-unfixed postgis/postgis:18-3.6-alpine`
+  * `trivy image --ignore-unfixed postgis/postgis:18-3.7-alpine`
   * `trivy image --ignore-unfixed postgres:18-alpine`
 For more details, you can read [this article](https://pythonspeed.com/articles/docker-security-scanner/)
 

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # Extension-compatibility scenario driver for the convoy-postgres product image.
 #
-# Usage: compat-run.sh <glitchtip|umami|prefect> [results-json]
+# Usage: compat-run.sh <glitchtip|umami|prefect> [results-json] [version]
 #
-# Brings up a convoy-postgres container (the WU3 product image, PG18 + PostGIS
-# 3.6 + pgmq 1.10), runs the named add-on's database migration against it, then
+# Brings up a convoy-postgres container (e.g. 18-3.7 or 19-3.7 with PostGIS 3.7
+# + pgmq 1.13), runs the named add-on's database migration against it, then
 # asserts the expected schema tables exist in the DB (DB-side proof of a clean
 # migration). The signal this isolates is whether the add-on's ORM/migration
-# engine (Django/Prisma/Alembic) accepts PostgreSQL 18 — not full-app HTTP health.
+# engine (Django/Prisma/Alembic) accepts the target PostgreSQL version — not
+# full-app HTTP health.
 #
 # The product image is built ONCE by the Make `compat-build` target (tagged
-# convoy-postgres:18-3.6-compat) and reused across scenarios; this script does
-# NOT build it. Full-app HTTP boot, Valkey/Redis, and worker processes are out of
-# scope — the migration step is the PG-compatibility probe.
+# convoy-postgres:<version>-compat) and reused across scenarios; this script
+# does NOT build it. Full-app HTTP boot, Valkey/Redis, and worker processes are
+# out of scope — the migration step is the PG-compatibility probe.
 #
 # Mirrors scripts/smoke-run.sh structure: a dedicated docker network per run, a
 # TCP readiness gate (pg_isready -h 127.0.0.1, NOT bare pg_isready — the latter
@@ -21,14 +22,15 @@
 # cleans up, and structured [compat-<app>] markers on stdout.
 #
 # Output: a JSON result object is merged into the results-json file (default
-# build/compat-results.json) capturing per-add-on name, pinned image/version,
-# status (pass/fail), migration_ok, schema tables verified, pg version, notes,
-# and duration. The per-run migrate log is written to build/compat-<app>.log.
-# Both are CI artifacts (build/ is gitignored, like the multiarch OCI tarball).
+# build/compat-results-<version>.json) capturing per-add-on name, target
+# version, pinned image/version, status (pass/fail), migration_ok, schema tables
+# verified, pg version, notes, and duration. The per-run migrate log is written
+# to build/compat-<version>-<app>.log. Both are CI artifacts (build/ is
+# gitignored, like the multiarch OCI tarball).
 #
-# An HONEST pass/fail is the deliverable: a migration failure (e.g. Prisma's
-# engine rejecting PG18 catalog introspection) is captured as a fail result with
-# the exact error, not forced green. The remediation path is carried into PN1.
+# An HONEST pass/fail is the deliverable: a migration failure (e.g. an ORM
+# rejecting a new PG major) is captured as a fail result with the exact error,
+# not forced green.
 #
 # Thin Convoy helper (CONVOY-FORK.md WU6). No new toolchain — uses docker + psql
 # (exec'd inside the PG container) + jq (host). jq is preinstalled on the
@@ -37,19 +39,19 @@
 
 set -euo pipefail
 
-app=${1:?usage: compat-run.sh <glitchtip|umami|prefect> [results-json]}
-results_json=${2:-build/compat-results.json}
+app=${1:?usage: compat-run.sh <glitchtip|umami|prefect> [results-json] [version]}
+version=${3:-${COMPAT_VERSION:-18-3.7}}
+results_json=${2:-build/compat-results-${version}.json}
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-version=18-3.6
 pg_tag="convoy-postgres:${version}-compat"
 pg_user=postgres
 pg_pass=smoke
-pg_container="compat-${app}-pg-$$"
-app_container="compat-${app}-app-$$"
-net="compat-net-${app}-$$"
+pg_container="compat-${version}-${app}-pg-$$"
+app_container="compat-${version}-${app}-app-$$"
+net="compat-net-${version}-${app}-$$"
 build_dir="$root/build"
-migrate_log="$build_dir/compat-${app}.log"
+migrate_log="$build_dir/compat-${version}-${app}.log"
 
 # --- per-add-on configuration -------------------------------------------------
 # Each branch sets: the add-on image+version, the env vars the migration needs,
@@ -78,9 +80,9 @@ umami)
 	app_image="umamisoftware/umami:3.2.0"
 	app_version="3.2.0 (Prisma 7.8.0)"
 	pg_db="umami"
-	# prisma migrate deploy (npm run update-db). HIGHEST PG18 risk: Prisma's
-	# migration engine introspects the PG catalog and may reject PG18. The image
-	# entrypoint (node docker-entrypoint.sh) is bypassed via --entrypoint npm.
+	# prisma migrate deploy (npm run update-db). Prisma's migration engine
+	# introspects the PG catalog; the image entrypoint (node docker-entrypoint.sh)
+	# is bypassed via --entrypoint npm.
 	app_env=(-e "DATABASE_URL=postgresql://${pg_user}:${pg_pass}@${pg_container}:5432/${pg_db}")
 	app_entry=(--entrypoint npm)
 	app_cmd=(run update-db)
@@ -115,13 +117,13 @@ esac
 # Guard: the shared product image must exist (built by `make compat-build`).
 if ! docker image inspect "$pg_tag" >/dev/null 2>&1; then
 	echo "[compat-${app}] FAIL: product image ${pg_tag} not found" >&2
-	echo "[compat-${app}] (run 'make compat-build' or 'make compat' first)" >&2
+	echo "[compat-${app}] (run 'make compat-build COMPAT_VERSION=${version}' or 'make compat COMPAT_VERSION=${version}' first)" >&2
 	exit 2
 fi
 
 mkdir -p "$build_dir"
 start=$SECONDS
-echo "[compat-${app}] START addon=${app_image} pg=${pg_tag} db=${pg_db}"
+echo "[compat-${app}] START version=${version} addon=${app_image} pg=${pg_tag} db=${pg_db}"
 
 # --- network + containers -----------------------------------------------------
 docker network create "$net" >/dev/null
@@ -258,6 +260,7 @@ fi
 schema_joined=$(printf '%s\n' "${schema_lines[@]}")
 result=$(jq -n \
 	--arg name "$app" \
+	--arg target_version "$version" \
 	--arg image "$app_image" \
 	--arg app_version "$app_version" \
 	--arg status "$status" \
@@ -266,8 +269,9 @@ result=$(jq -n \
 	--arg pg_version "$pg_version" \
 	--arg notes "$notes" \
 	--argjson duration_s "$duration" \
-	'{name:$name, image:$image, app_version:$app_version, status:$status,
-      migration_ok:$migration_ok, schema_verified:($schema_verified|split("\n")),
+	'{name:$name, target_version:$target_version, image:$image, app_version:$app_version,
+      status:$status, migration_ok:$migration_ok,
+      schema_verified:($schema_verified|split("\n")),
       pg_version:$pg_version, notes:$notes, duration_s:$duration_s}')
 
 # Merge into the results file (append to the array; create if absent).
